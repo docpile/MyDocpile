@@ -1,6 +1,10 @@
+6.1.393
+	Release Date: December 01, 2026
+	Improvement: Preview and performance enhancements
+
 6.1.392
 	Release Date: November 30, 2026
-	Improvement: MyNotetaker: Massive search improvements
+	Improvement: MyNotetaker: search improvements
 
 6.1.391
 	Release Date: November 29, 2026
