@@ -1,5 +1,9 @@
-6.1.394
+6.1.396
 	Release Date: December 01, 2026
+	Fix: Gallery mode toolbar does not work as expected
+
+6.1.395
+	Fix: Gallery mode loading performance improvement
 	Improvement: Admin mode hotfixes
 	Improvement: Preview and performance enhancements
 
