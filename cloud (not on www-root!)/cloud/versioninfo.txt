@@ -1,5 +1,6 @@
-6.1.393
+6.1.394
 	Release Date: December 01, 2026
+	Improvement: Admin mode hotfixes
 	Improvement: Preview and performance enhancements
 
 6.1.392
