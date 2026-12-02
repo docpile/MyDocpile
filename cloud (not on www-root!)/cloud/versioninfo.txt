@@ -1,5 +1,6 @@
-6.1.398
+6.1.399
 	Release Date: December 02, 2026
+	Fix: Several bugfixes
 	Fix: Webmail: Mails are unread after refresh
 
 6.1.397
