@@ -1,5 +1,8 @@
-6.1.397
+6.1.398
 	Release Date: December 02, 2026
+	Fix: Webmail: Mails are unread after refresh
+
+6.1.397
 	Improvement: Optional auto hide of the top tab bar
 
 6.1.396
