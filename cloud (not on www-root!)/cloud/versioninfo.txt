@@ -1,18 +1,17 @@
-6.1.396
-	Release Date: December 01, 2026
-	Fix: Gallery mode toolbar does not work as expected
+6.1.397
+	Release Date: December 02, 2026
+	Improvement: Optional auto hide of the top tab bar
 
-6.1.395
+6.1.396
+	Fix: Gallery mode toolbar does not work as expected
 	Fix: Gallery mode loading performance improvement
 	Improvement: Admin mode hotfixes
 	Improvement: Preview and performance enhancements
 
 6.1.392
-	Release Date: November 30, 2026
 	Improvement: MyNotetaker: search improvements
 
 6.1.391
-	Release Date: November 29, 2026
 	Fix: Public sharing improvements
 
 6.1.390
