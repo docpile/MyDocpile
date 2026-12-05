@@ -1,5 +1,6 @@
-6.1.401
+6.1.402
 	Release Date: December 05, 2026
+	Fix: Security bugfixes
 	Feature: Added further optional modules (not shared on Github)
 
 6.1.400
