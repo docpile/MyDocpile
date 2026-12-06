@@ -1,3 +1,7 @@
+6.1.403
+	Release Date: December 06, 2026
+	Security: Several security hotfixes
+
 6.1.402
 	Release Date: December 05, 2026
 	Fix: Security bugfixes
