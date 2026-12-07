@@ -273,11 +273,9 @@ if (basename($_SERVER['PHP_SELF']) == basename(__FILE__)) {
 	
     // Admin Mode (SFTP): Optional file to store the passwords for the SFTP accounts
     //                    Syntax: sha-256_of_the_cloud_path=password
-    //                    e.g. sha256 of "myuser@mydomain.com:2531" (without quotes, given the SSH runs on port 2531)
     //                    As the password is to be stored on the server together with the key,
-	//                    this is almost as being in clear text. DO NOT USE ON PUBLIC SERVERS!
-    //                    You have to create the file by hand, and edit it by hand
-    //                    If the file does not exist, you are presented with a password login box
+	//                    this could be dangerous on public servers.
+    //                    If the file does not exist, you are presented with a password login box each time you first open the tab
 	$cloud_admin_mode_cloudlist = '';
 	
 	// OnlyOffice: Shared JWT secret - has to be the same as in the OnlyOffice docker image
