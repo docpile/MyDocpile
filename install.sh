@@ -198,20 +198,31 @@ function fetch_repository_if_missing() {
 }
 
 function detect_php_binary() {
+    local allow_missing="${1:-}"
     msg_info "Detecting correct PHP executable for version $PHP_VERSION..."
+    PHP_BIN=""
     if command -v plesk >/dev/null 2>&1; then
-        PHP_BIN="/opt/plesk/php/$PHP_VERSION/bin/php"
+        [ -x "/opt/plesk/php/$PHP_VERSION/bin/php" ] && PHP_BIN="/opt/plesk/php/$PHP_VERSION/bin/php"
     elif [ -d "/usr/local/ispconfig" ] && [ -x "/opt/php-$PHP_VERSION/bin/php" ]; then
         PHP_BIN="/opt/php-$PHP_VERSION/bin/php"
     else
         if command -v "php$PHP_VERSION" >/dev/null 2>&1; then
             PHP_BIN=$(command -v "php$PHP_VERSION")
-        else
-            PHP_BIN=$(command -v php)
+        elif command -v php >/dev/null 2>&1; then
+            local sys_ver
+            sys_ver=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)
+            if [ "$sys_ver" = "$PHP_VERSION" ]; then
+                PHP_BIN=$(command -v php)
+            fi
         fi
     fi
 
-    if [ ! -x "$PHP_BIN" ]; then
+    if [ -z "$PHP_BIN" ] || [ ! -x "$PHP_BIN" ]; then
+        if [ "$allow_missing" = "--allow-missing" ]; then
+            PHP_BIN="(will be installed)"
+            msg_warn "PHP $PHP_VERSION not found yet; it will be installed during setup."
+            return 0
+        fi
         msg_error "Could not locate PHP binary for version $PHP_VERSION."
         exit 1
     fi
@@ -222,7 +233,7 @@ function gather_configuration() {
     DEFAULT_USER="www-data"
     DEFAULT_GROUP="www-data"
     DEFAULT_WWW="/var/www/html"
-    PHP_VERSION=${PHP_VERSION:-8.4}
+    DEFAULT_PHP_VERSION="8.5"
 
     echo ""
     msg_ask_nl "Welcome to the MyDocpile Configuration!"
@@ -313,10 +324,16 @@ function gather_configuration() {
 
 
 	echo ""
-    msg_ask_nl "Now we need the PHP version (minimum 8.4)."
-    msg_ask "Enter the PHP version to use [$PHP_VERSION]: " 
-    read PHP_VERSION
-    PHP_VERSION=${PHP_VERSION:-8.4}
+    msg_ask_nl "Now we need the PHP version (minimum 8.4, preferred: 8.5)."
+    while true; do
+        msg_ask "Enter the PHP version to use [$DEFAULT_PHP_VERSION]: "
+        read input_php_version
+        PHP_VERSION="${input_php_version:-$DEFAULT_PHP_VERSION}"
+        if [[ "$PHP_VERSION" =~ ^8\.([4-9]|[1-9][0-9])$ ]] || [[ "$PHP_VERSION" =~ ^9\.[0-9]+$ ]]; then
+            break
+        fi
+        msg_error "Unsupported PHP version '$PHP_VERSION'. Minimum required version is 8.4 (preferred: 8.5)."
+    done
 
 	echo ""
 	msg_ask_nl "Where are the public files for domain $main_domain stored?" 
@@ -513,9 +530,9 @@ function resolve_system_packages() {
     else
         if [[ "$PKG_MNGR" == "apt" ]]; then
             local p="php${PHP_VERSION}"
-            php_pkgs=("$p-imagick" "$p-intl" "$p-imap" "$p-zip" "$p-apcu" "$p-pear" "$p-dev")
+            php_pkgs=("$p-cli" "$p-fpm" "$p-mbstring" "$p-xml" "$p-curl" "$p-imagick" "$p-intl" "$p-imap" "$p-zip" "$p-apcu" "php-pear" "$p-dev")
         elif [[ "$PKG_MNGR" == "dnf" || "$PKG_MNGR" == "yum" ]]; then
-            php_pkgs=("php-pecl-imagick" "php-intl" "php-imap" "php-pecl-zip" "php-pecl-apcu" "php-pear" "php-devel")
+            php_pkgs=("php-cli" "php-fpm" "php-mbstring" "php-xml" "php-pecl-imagick" "php-intl" "php-imap" "php-pecl-zip" "php-pecl-apcu" "php-pear" "php-devel")
         elif [[ "$PKG_MNGR" == "pacman" ]]; then
             php_pkgs=("php-imagick" "php-intl" "php-imap" "php-apcu" "php-pear" "php")
         elif [[ "$PKG_MNGR" == "zypper" ]]; then
@@ -637,6 +654,52 @@ function show_configuration_summary() {
     fi
 }
 
+function ensure_php_runtime() {
+    if command -v plesk >/dev/null 2>&1; then
+        if [ -x "/opt/plesk/php/$PHP_VERSION/bin/php" ]; then return 0; fi
+        msg_info "Plesk PHP $PHP_VERSION not installed. Installing via Plesk Installer..."
+        if execute_logged plesk installer add --components "php${PHP_VERSION}"; then
+            msg_success "Plesk PHP $PHP_VERSION component installed."
+        else
+            msg_error "Failed to install Plesk PHP $PHP_VERSION component (check logfile for details)."
+        fi
+        return 0
+    elif [ -d "/usr/local/ispconfig" ] && [ -x "/opt/php-$PHP_VERSION/bin/php" ]; then
+        return 0
+    fi
+
+    if command -v "php$PHP_VERSION" >/dev/null 2>&1; then
+        return 0
+    elif command -v php >/dev/null 2>&1 && [ "$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)" = "$PHP_VERSION" ]; then
+        return 0
+    fi
+
+    if [[ "$PKG_MNGR" == "apt" ]]; then
+        execute_logged apt-get update -y
+        if ! apt-cache show "php${PHP_VERSION}-cli" >/dev/null 2>&1; then
+            if [[ "$OS" == *"ubuntu"* ]]; then
+                msg_info "PHP $PHP_VERSION not in default Ubuntu repos. Enabling ppa:ondrej/php..."
+                DEBIAN_FRONTEND=noninteractive execute_logged apt-get install -y software-properties-common
+                DEBIAN_FRONTEND=noninteractive execute_logged add-apt-repository -y ppa:ondrej/php
+                execute_logged apt-get update -y
+            elif [[ "$OS" == *"debian"* ]] || [[ "$OS_LIKE" == *"debian"* ]]; then
+                msg_info "PHP $PHP_VERSION not in default Debian repos. Enabling packages.sury.org/php..."
+                DEBIAN_FRONTEND=noninteractive execute_logged apt-get install -y ca-certificates curl lsb-release apt-transport-https
+                execute_logged curl -sSLo /usr/share/keyrings/deb.sury.org-php.gpg https://packages.sury.org/php/apt.gpg
+                echo "deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list
+                execute_logged apt-get update -y
+            fi
+        fi
+    elif [[ "$PKG_MNGR" == "dnf" || "$PKG_MNGR" == "yum" ]]; then
+        if $PKG_MNGR module list php 2>/dev/null | grep -q "remi-${PHP_VERSION}"; then
+            msg_info "Enabling PHP module stream remi-${PHP_VERSION}..."
+            execute_logged $PKG_MNGR module reset -y php
+            execute_logged $PKG_MNGR module enable -y "php:remi-${PHP_VERSION}"
+        fi
+    fi
+}
+
+
 function install_system_packages() {
     if [ ${#packages[@]} -eq 0 ]; then
         msg_info "All required system packages are already installed. Skipping package installation."
@@ -651,6 +714,7 @@ function install_system_packages() {
 
     local failed=()
     for pkg in "${packages[@]}"; do
+        if is_pkg_installed "$pkg"; then continue; fi
 
         msg_info "Installing package: $pkg..."
         if [[ "$PKG_MNGR" == "apt" ]]; then DEBIAN_FRONTEND=noninteractive execute_logged apt-get -y install "$pkg"
@@ -999,27 +1063,45 @@ function install_composer_components() {
 
 function optional_component_mailparse() {
     if command -v plesk >/dev/null 2>&1; then
-        msg_info "Installing Mailparse for Plesk PHP..."
+        msg_info "Installing Mailparse for Plesk PHP $PHP_VERSION..."
         PHP_PATH="/opt/plesk/php/$PHP_VERSION"
+        if "$PHP_PATH/bin/php" -m | grep -q -i mailparse; then
+            msg_success "Mailparse is already installed for Plesk PHP $PHP_VERSION."
+            return
+        fi
         if [[ "$PKG_MNGR" == "apt" ]]; then execute_logged apt-get install -y re2c gcc make plesk-php${PHP_VERSION//./}-dev
         elif [[ "$PKG_MNGR" == "dnf" || "$PKG_MNGR" == "yum" ]]; then execute_logged $PKG_MNGR install -y re2c gcc make plesk-php${PHP_VERSION//./}-devel
         fi
         
-        execute_logged $PHP_PATH/bin/pecl install mailparse
+        printf "\n" | execute_logged $PHP_PATH/bin/pecl install mailparse
         echo "extension=mailparse.so" > "$PHP_PATH/etc/php.d/mailparse.ini"
         execute_logged systemctl restart plesk-php${PHP_VERSION//./}-fpm || true
     else
-        msg_info "Installing Mailparse for system PHP..."
         SYS_PHP_VERSION=$("$PHP_BIN" -r "echo PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;")
-        if [[ "$PKG_MNGR" == "apt" ]]; then execute_logged apt-get install -y php-dev php-pear gcc make re2c libmagic-dev
+        msg_info "Installing Mailparse for system PHP $SYS_PHP_VERSION..."
+        if "$PHP_BIN" -m | grep -q -i mailparse; then
+            msg_success "Mailparse is already installed for PHP $SYS_PHP_VERSION."
+            return
+        fi
+        if [[ "$PKG_MNGR" == "apt" ]] && apt-cache show "php${SYS_PHP_VERSION}-mailparse" >/dev/null 2>&1; then
+            DEBIAN_FRONTEND=noninteractive execute_logged apt-get install -y "php${SYS_PHP_VERSION}-mailparse"
+            execute_logged phpenmod -v "$SYS_PHP_VERSION" mailparse || true
+            execute_logged systemctl restart "php$SYS_PHP_VERSION-fpm" php-fpm apache2 httpd nginx || true
+            return
+        fi
+        if [[ "$PKG_MNGR" == "apt" ]]; then execute_logged apt-get install -y "php${SYS_PHP_VERSION}-dev" php-pear gcc make re2c libmagic-dev
         elif [[ "$PKG_MNGR" == "dnf" || "$PKG_MNGR" == "yum" ]]; then execute_logged $PKG_MNGR install -y php-devel php-pear gcc make re2c file-devel
         fi
         
-        printf "\n" | execute_logged pecl install mailparse
+         if [[ "$PKG_MNGR" == "apt" ]]; then
+            printf "\n" | execute_logged pecl -d "php_suffix=${SYS_PHP_VERSION}" install mailparse
+        else
+            printf "\n" | execute_logged pecl install mailparse
+        fi
         
         if [[ "$PKG_MNGR" == "apt" ]]; then
             echo -e "; priority=30\nextension=mailparse.so" > "/etc/php/$SYS_PHP_VERSION/mods-available/mailparse.ini"
-            execute_logged phpenmod mailparse || true
+            execute_logged phpenmod -v "$SYS_PHP_VERSION" mailparse || true
         elif [[ "$PKG_MNGR" == "dnf" || "$PKG_MNGR" == "yum" || "$PKG_MNGR" == "zypper" ]]; then
             echo "extension=mailparse.so" > "/etc/php.d/mailparse.ini"
         elif [[ "$PKG_MNGR" == "pacman" ]]; then
@@ -1083,7 +1165,7 @@ function install_php_extension() {
         SYS_PHP_VERSION=$("$PHP_BIN" -r "echo PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;")
         if [[ "$PKG_MNGR" == "apt" ]]; then
             echo -e "; priority=00\nextension=mydocpile_runtime.so" > "/etc/php/$SYS_PHP_VERSION/mods-available/mydocpile.ini"
-            execute_logged phpenmod mydocpile || true
+            execute_logged phpenmod -v "$SYS_PHP_VERSION" mydocpile || true
         elif [[ "$PKG_MNGR" == "dnf" || "$PKG_MNGR" == "yum" || "$PKG_MNGR" == "zypper" ]]; then
             echo "extension=mydocpile_runtime.so" > "${ini_dir:-/etc/php.d}/00-mydocpile.ini"
         elif [[ "$PKG_MNGR" == "pacman" ]]; then
@@ -1314,9 +1396,11 @@ case $MODE in
     install)
         gather_configuration
         resolve_system_packages
-        detect_php_binary
+        detect_php_binary --allow-missing
         show_configuration_summary
+        ensure_php_runtime
         install_system_packages
+        detect_php_binary
         install_plesk_pecl_apcu
 		fetch_repository_if_missing
         deploy_application_files ""
@@ -1338,9 +1422,11 @@ case $MODE in
         rm -f "$CLOUD_DIR/configuration/config.php"
         gather_configuration
         resolve_system_packages
-        detect_php_binary
+        detect_php_binary --allow-missing
         show_configuration_summary
+        ensure_php_runtime
         install_system_packages
+        detect_php_binary
         install_plesk_pecl_apcu
 		fetch_repository_if_missing
         deploy_application_files ""
@@ -1360,8 +1446,9 @@ case $MODE in
     refresh)
         load_state
         resolve_system_packages
-        detect_php_binary
+        ensure_php_runtime
         install_system_packages
+        detect_php_binary
         install_plesk_pecl_apcu
         deploy_application_files ""
 		install_php_extension
@@ -1377,7 +1464,11 @@ case $MODE in
     reinit)
         load_state
         gather_configuration
+        resolve_system_packages
+        ensure_php_runtime
+        install_system_packages
         detect_php_binary
+        install_plesk_pecl_apcu
         generate_config
         install_php_extension
         install_local_onlyoffice
@@ -1395,8 +1486,9 @@ case $MODE in
     update)
         load_state
         resolve_system_packages
-        detect_php_binary
+        ensure_php_runtime
         install_system_packages
+        detect_php_binary
         install_plesk_pecl_apcu
 		fetch_repository_if_missing
         deploy_application_files "-u"
