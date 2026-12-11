@@ -1,5 +1,6 @@
-6.1.404
+6.1.405
 	Release Date: December 11, 2026
+	Security: SSH Addon Bugfixes
 	Security: During release, now only the server PHP files remain encoded, client code is readable again
 	Security: Security hotfixes
 

@@ -51,7 +51,7 @@ const ceAdminKeys = <?php echo json_encode(array_values(array_unique($adminKeys)
 const ceAdminInitNonces = <?php echo json_encode($adminNonces); ?>;
 window.ceCloudlistEnabled = <?php echo $ceCloudlistEnabled ? 'true' : 'false'; ?>;
 window.ceCloudlistNonce = <?php echo json_encode($ceCloudlistNonce); ?>;
-4
+
 let _ceAdminLastTab = null;
 let _ceAdminIsChecking = false;
 window.myCloudAdminNonce = '';
