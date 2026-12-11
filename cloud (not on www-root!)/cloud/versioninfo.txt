@@ -1,3 +1,8 @@
+6.1.404
+	Release Date: December 11, 2026
+	Security: During release, now only the server PHP files remain encoded, client code is readable again
+	Security: Security hotfixes
+
 6.1.403
 	Release Date: December 07, 2026
 	Security: Several security hotfixes
